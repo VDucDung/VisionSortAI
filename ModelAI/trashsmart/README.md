@@ -1,4 +1,6 @@
-# TrashSmart — một luồng YOLO best_new.pt
+# TrashSmart — YOLO11s và ResNet50 phân loại rác và thuộc tính chai
+
+Luồng theo báo cáo HAUITRASH và hướng dẫn chuẩn bị dữ liệu nằm tại [REPORT_ALIGNMENT.md](../../docs/REPORT_ALIGNMENT.md). API trả năm thuộc tính trong cùng lượt quét. Các lệnh thực nghiệm vật liệu và detector bên dưới được giữ để bảo toàn hồ sơ, không phải một nhánh nhận diện bộ phận bổ sung của ứng dụng.
 
 ## Thí nghiệm đối chứng YOLO11n và YOLOv8n
 
@@ -9,14 +11,9 @@ Thí nghiệm lưu riêng trong `outputs/yolo11-vs-yolov8`, không thay checkpoi
 
 ## Model chính thức
 
-YOLO chỉ dùng `trashsmart/models/best_new.pt`. Đường dẫn tuyệt đối định nghĩa
-một lần trong `trashsmart/shared/paths.py`, dùng chung cho training, đánh giá,
-thử ảnh, webcam và API. `YOLO_PRETRAINED` và `YOLO_MODEL_PATH` cũ không còn
-điều khiển model, kể cả khi được đặt trong môi trường server.
+API cấu hình YOLO11s, nạp `trashsmart/models/yolo11s-waste.pt` khi có kết quả huấn luyện đã kiểm chứng. `YOLO_WASTE_MODEL_PATH` chọn checkpoint, `YOLO_MODEL_SCALE=s` kiểm tra kiến trúc thật. Xem [hướng dẫn huấn luyện mới](../YOLO11S_MIGRATION.md). Trọng số YOLO11n `best_new.pt` vẫn giữ nguyên cho đối chứng lịch sử. Bốn nhóm vật liệu không xác định hình dạng chai, vì vậy vùng phát hiện cần được xác nhận là chai trước khi áp dụng thông tin nắp, nhãn. Tên hiển thị không được dùng như bằng chứng mô hình phân biệt chai với mọi vật thể khác. Các thực nghiệm trước vẫn giữ đường dẫn và dữ liệu riêng của chúng.
 
-ResNet50 dùng checkpoint riêng `best_resnet50_model1.pth`: YOLO định vị chai,
-ResNet phân loại glass/metal/paper/plastic. Dataset YOLO hiện có một lớp Bottle,
-tương ứng `single_cls=True`; không phải dataset phân loại ResNet.
+`RESNET_ATTRIBUTE_MODEL_PATH` trỏ tới checkpoint ResNet50 năm đầu ra. Nếu chưa có checkpoint này, chỉ tận dụng phần vật liệu của ResNet50 hiện có. Những đầu ra chưa huấn luyện trả trạng thái chưa xác định, không phát sinh vật liệu giả. Đường dẫn khởi tạo vật liệu tiếp tục lấy từ `RESNET_CROP_MODEL_PATH`, sau đó `RESNET_MODEL_PATH`. Không sử dụng ResNet18 trong luồng API.
 
 ## Chuẩn bị môi trường
 
@@ -87,6 +84,7 @@ chưa kiểm chứng box thủ công, chưa đo ảnh bị bỏ qua và bộ d�
 ## Fine-tune và cập nhật model
 
 ```powershell
+# Quy trình cũ cho checkpoint Nano lịch sử, không huấn luyện YOLO11s
 python -m trashsmart.yolo_training.train_yolo
 ```
 

@@ -1,0 +1,15 @@
+{
+  "version": "bottle-knowledge-v1",
+  "source": "Danh mục vật liệu và điều kiện sử dụng của nguyên mẫu HAUITRASH",
+  "condition": "Chỉ áp dụng khi điểm thu gom chấp thuận vật liệu và yêu cầu chuẩn bị đã được kiểm tra",
+  "edges": [
+    ["glass", "hasCollectionRoute", "collection-glass"],
+    ["metal", "hasCollectionRoute", "collection-metal"],
+    ["paper", "hasCollectionRoute", "collection-paper"],
+    ["plastic", "hasCollectionRoute", "collection-plastic"],
+    ["collection-glass", "requires", "local-acceptance"],
+    ["collection-metal", "requires", "local-acceptance"],
+    ["collection-paper", "requires", "local-acceptance"],
+    ["collection-plastic", "requires", "local-acceptance"]
+  ]
+}

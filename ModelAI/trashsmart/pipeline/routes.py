@@ -6,10 +6,20 @@ from fastapi import APIRouter, File, UploadFile
 from fastapi.responses import JSONResponse
 from trashsmart.pipeline.config import (
     CLASS_NAMES, RESNET_CONF_THRESHOLD, CONF_THRESHOLD, YOLO_IOU_THRESHOLD,
+    YOLO_ARCHITECTURE, YOLO_MODEL_PATH,
+    PIPELINE_MODE, REGION_CLASSIFIER_PATH,
 )
+from trashsmart.pipeline.models import detector_version
 from trashsmart.pipeline.input_limits import read_upload, ImageInputError
 from trashsmart.pipeline.schemas import PredictUrlRequest
-from trashsmart.components.inference import capabilities as component_capabilities
+from trashsmart.attributes import HEADS
+from trashsmart.regions import OBJECTS
+
+
+def component_capabilities():
+    if PIPELINE_MODE == "regions":
+        return {"status": "INTEGRATED", "partTypes": ["body", "cap", "label"], "separateDetector": False}
+    return {"status": "RETIRED", "replacement": "bottle_attributes"}
 
 logger = logging.getLogger(__name__)
 
@@ -24,6 +34,19 @@ def create_router(*, get_models, process_image, download_image_to_cv2):
         from trashsmart.pipeline.input_limits import MAX_IMAGE_BYTES, MAX_IMAGE_PIXELS, MAX_IMAGE_SIDE
         return {
             "apiVersion": "1",
+            "analysisMode": "object_part_cascade" if PIPELINE_MODE == "regions" else "bottle_attributes",
+            "detectorArchitecture": YOLO_ARCHITECTURE,
+            "detectorCheckpointPresent": YOLO_MODEL_PATH.is_file(),
+            "detectorScope": "object_body_cap_label" if PIPELINE_MODE == "regions" else "waste_material_groups",
+            "bottleIdentityRequiresConfirmation": PIPELINE_MODE != "regions",
+            "classifierCheckpointPresent": REGION_CLASSIFIER_PATH.is_file() if PIPELINE_MODE == "regions" else None,
+            "classifierArchitecture": "ResNet50",
+            "regionClasses": ["object", "body", "cap", "label"] if PIPELINE_MODE == "regions" else None,
+            "objectClasses": list(OBJECTS) if PIPELINE_MODE == "regions" else None,
+            "requiresConfirmationWhenUncertain": True,
+            "attributeSchemaVersion": 1,
+            "attributeClasses": {k: list(v) for k, v in HEADS.items()},
+            "separateComponentModel": False,
             "materialCodes": list(CLASS_NAMES),
             "unknownLabel": "unknown",
             "confidenceSource": "resnet50",
@@ -40,11 +63,24 @@ def create_router(*, get_models, process_image, download_image_to_cv2):
     @router.get("/health")
     async def health():
         try:
-            await anyio.to_thread.run_sync(get_models, limiter=_health_limiter)
+            models = await anyio.to_thread.run_sync(get_models, limiter=_health_limiter)
         except Exception:
             logger.exception("Model readiness failed")
             return JSONResponse({"status": "unavailable", "modelsReady": False}, status_code=503)
-        return {"status": "ok", "modelsReady": True, "components": component_capabilities()}
+        heads = getattr(models[1], "trained_heads", ())
+        heads = list(heads) if isinstance(heads, (list, tuple)) else []
+        if getattr(models[0], "region_localizer", False) is True:
+            return {"status": "ok", "modelsReady": True, "components": component_capabilities(),
+                    "analysisMode": "object_part_cascade", "modelVersions": {"detector": "YOLO11s", "classifier": "ResNet50"},
+                    "classifierReadiness": {"trainedHeads": heads,
+                        "checkpointVersion": getattr(models[1],"model_version","unknown"),
+                        "partMaterialClasses": getattr(models[1],"part_material_classes",{}),
+                        "partMaterialThresholds": getattr(models[1],"part_material_thresholds",{}),
+                        "materialSupportedRegions": list(models[1].material_supported_regions),
+                        "labelMaterialAvailable": "label" in models[1].material_supported_regions}}
+        return {"status": "ok", "modelsReady": True, "components": component_capabilities(),
+                "modelVersions": {"detector": detector_version(models[0]), "classifier": "ResNet50"},
+                "attributeReadiness": {"trainedHeads": heads, "fullyTrained": set(heads) == set(HEADS)}}
 
     @router.get("/live")
     async def live():

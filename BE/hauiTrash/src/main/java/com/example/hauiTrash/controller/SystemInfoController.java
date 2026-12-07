@@ -11,6 +11,7 @@ public class SystemInfoController {
     public Map<String,Object> info() {
         return Map.of("application", "TrashSmart", "scanApiVersion", 1,
             "release", "20261107-hitl", "preservesErrorStatus", true, "adminProfileApiVersion", 1,
-            "componentsApiVersion", 1, "detailedAnalysisApiVersion", 1, "hitlApiVersion", 1);
+            "componentsApiVersion", 1, "detailedAnalysisApiVersion", 1, "hitlApiVersion", 1,
+            "pipelineApiVersion",1,"pipelines",com.example.hauiTrash.service.ScanPipelines.options());
     }
 }

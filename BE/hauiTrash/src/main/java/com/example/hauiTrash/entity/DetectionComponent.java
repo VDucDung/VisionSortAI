@@ -19,6 +19,10 @@ public class DetectionComponent {
     private String material;
     private Float detectionConfidence;
     private Float materialConfidence;
+    @Column(length = 32)
+    private String materialSource;
+    @Column(length = 32)
+    private String materialUnknownReason;
     @Column(nullable = false, length = 30)
     private String status;
     private Integer x1;

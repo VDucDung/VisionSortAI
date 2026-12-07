@@ -1,0 +1,74 @@
+{
+  "schemaVersion": 1,
+  "checkedOn": "2026-12-05",
+  "policy": "A packaging-material reference is not a labelled image dataset. Bind evidence to the exact product line, label design and material-bearing layer. Never assign one material to an entire brand or infer it from the bottle body.",
+  "primaryReferences": [
+    {
+      "id": "upm-glarus-2016",
+      "publisher": "UPM Raflatac / UPM Adhesive Materials",
+      "url": "https://www.adhesivematerials.upm.com/case-studies/labels/2016/02/glarus-craft-beers-with-class-labels/",
+      "productScope": "Glarus beer label design shown in this 2016 case study",
+      "declaredFacestock": "PP Silver TC 50 metallized film",
+      "materialClass": "plastic",
+      "note": "Metallized appearance does not make this a metal substrate. Do not apply to other beer labels or later unverified designs."
+    },
+    {
+      "id": "taghleef-vellamo-2023",
+      "publisher": "Taghleef Industries, film manufacturer",
+      "url": "https://www.ti-films.com/case-studies/a-clear-biobased-label-for-the-purest-mineral-water/",
+      "productScope": "Vellamo water bottle label described in the 2023 case study",
+      "declaredFacestock": "clear bioLSA BIOPP film",
+      "materialClass": "plastic",
+      "note": "Evidence for the named label construction, not every transparent water label."
+    },
+    {
+      "id": "robot-food-innocent-core-2023",
+      "publisher": "Robot Food, agency that designed the packaging",
+      "url": "https://www.robot-food.com/journal/innocent-not-naive/",
+      "productScope": "2023 core smoothie range redesign shown in the article",
+      "declaredFacestock": "cream paper labels replacing the previous plastic wrap",
+      "materialClass": "paper",
+      "note": "The brand used both paper and plastic designs. Do not extend this claim to all Innocent juices, formats, old packaging or the entire brand."
+    },
+    {
+      "id": "upm-blogin-2025",
+      "publisher": "UPM Adhesive Materials, label-material supplier",
+      "url": "https://www.labelmaterials.upm.com/news-and-stories/case-studies/beverage-labels/crafting-a-narrative-on-a-label-with-blogin-and-ccl/",
+      "productScope": "BLOGIN Route of Botanicals special-edition gin label",
+      "declaredFacestock": "Estate 8 Wield Plus-FSC paper",
+      "materialClass": "paper",
+      "note": "Print effects and foil decoration are separate from the declared paper facestock."
+    },
+    {
+      "id": "cotrep-ee04-011",
+      "publisher": "COTREP, technical packaging recyclability assessment",
+      "url": "https://www.cotrep.fr/content/uploads/2018/11/ee04011-evian-badoit-bouteille-pet-pa-rouge.pdf",
+      "productScope": "Badoit intense sparkling red bottle, 1 L and 33 cl, assessed in 2004",
+      "declaredFacestock": "oriented polypropylene label",
+      "materialClass": "plastic",
+      "note": "The applicant is Evian but the assessed product is Badoit. Do not tag modern Evian images using this document."
+    }
+  ],
+  "candidateDataSources": [
+    {
+      "id": "open-food-facts",
+      "url": "https://openfoodfacts.github.io/documentation/docs/Product-Opener/dev/explain-packaging-data/",
+      "use": "Pair product photographs with explicit packaging-component material declarations, then review image/component correspondence.",
+      "limitations": "Community data can contain mistakes, mixed materials and old product photographs. A can with printed graphics was found in the label candidate images and rejected in the pilot.",
+      "license": "Database ODbL; individual contents DbCL; photographs CC BY-SA. Keep product links and attribution."
+    },
+    {
+      "id": "mmorwad",
+      "url": "https://www.mdpi.com/2306-5729/11/9/234",
+      "use": "Main-body material and cap/label presence research.",
+      "limitations": "Cap and label annotations are binary presence/absence. They are not paper/plastic material annotations for the label crop."
+    },
+    {
+      "id": "mineral-water-physical-study",
+      "url": "https://www.mdpi.com/2306-5710/10/2/25",
+      "use": "Physical study distinguishing paper and plastic labels across purchased water bottles.",
+      "limitations": "Statistical results do not label arbitrary product photographs. Image-to-item correspondence and access to usable sample annotations are still required."
+    }
+  ],
+  "automaticTrainingLabelsGrantedByThisFile": false
+}

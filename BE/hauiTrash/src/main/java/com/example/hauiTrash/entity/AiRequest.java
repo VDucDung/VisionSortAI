@@ -48,6 +48,11 @@ public class AiRequest {
     @Column(length = 30)
     private String analysisMode;
 
+    @Column(length = 20)
+    private String pipelineKey;
+    private Integer imageWidth;
+    private Integer imageHeight;
+
     @Column(length = 160)
     private String componentModelVersion;
 

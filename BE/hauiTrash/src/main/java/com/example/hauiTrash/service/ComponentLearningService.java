@@ -23,6 +23,78 @@ public class ComponentLearningService {
     private final AiRequestRepository requests;
     private final CurrentAccount current;
 
+    /** The integrated scan already contains all boxes; never call a second AI. */
+    @Transactional
+    public void attachPrimaryCases(AiRequest scan) {
+        if (scan.getImageWidth()==null || scan.getImageHeight()==null) return;
+        for (var d:scan.getDetections()) {
+            String version=Objects.toString(d.getAttributeModelVersion(),Objects.toString(scan.getComponentModelVersion(),"legacy-material"));
+            createPrimaryCase(scan,d,version,Objects.toString(d.getRegionType(),"object"),d.getLabel(),
+                d.getDetectorConfidence(),d.getConfidence(),d.getX1(),d.getY1(),d.getX2(),d.getY2());
+            for (var c:d.getComponents()) createPrimaryCase(scan,d,version,c.getPartType(),c.getMaterial(),
+                c.getDetectionConfidence(),c.getMaterialConfidence(),c.getX1(),c.getY1(),c.getX2(),c.getY2());
+        }
+    }
+
+    private void createPrimaryCase(AiRequest scan,Detection d,String version,String part,String material,Float detector,Float classifier,
+            Integer x1,Integer y1,Integer x2,Integer y2) {
+        if (x1==null || y1==null || x2==null || y2==null || x1<0 || y1<0 || x2<=x1 || y2<=y1
+                || x2>scan.getImageWidth() || y2>scan.getImageHeight()) throw new IllegalStateException("Invalid learning crop");
+        String predicted=MaterialCatalog.find(material)==null?"unknown":material;
+        String key=hash(String.join("|",scan.getId().toString(),d.getId().toString(),version,scan.getCloudinaryUrl(),part,predicted,
+            x1+","+y1+","+x2+","+y2));
+        if (cases.existsById(key)) return;
+        float detectionScore=detector==null?0:detector,classifierScore=classifier==null?0:classifier;
+        boolean unknown="unknown".equals(predicted);
+        cases.save(ComponentLearningCase.builder().id(key).scan(scan).detectionId(d.getId()).modelVersion(version)
+            .imageUrl(scan.getCloudinaryUrl()).imageWidth(scan.getImageWidth()).imageHeight(scan.getImageHeight()).partType(part)
+            .predictedMaterial(predicted).detectionConfidence(detectionScore).materialConfidence(classifierScore)
+            .x1(x1).y1(y1).x2(x2).y2(y2).queryRecommended(unknown||classifierScore<.8f||detectionScore<.6f)
+            .priority(unknown?1d:1d-Math.min(classifierScore,detectionScore)).feedbackState("OPEN").createdAt(Instant.now()).build());
+    }
+
+    /** Called only after the scan service's ownership check. */
+    @Transactional(readOnly=true)
+    public void enrich(AiResponseDetailsDTO scan) {
+        var records=cases.findByScanIdOrderByPriorityDesc(scan.getId());
+        for (var d:scan.getDetections()) for (var c:records) if (Objects.equals(c.getDetectionId(),d.getId())) {
+            if (sameBox(c,Objects.toString(d.getRegionType(),"object"),d.getX1(),d.getY1(),d.getX2(),d.getY2())) {
+                d.setLearningCaseId(c.getId());d.setQueryRecommended(c.getQueryRecommended());d.setFeedbackState(c.getFeedbackState());
+                d.setHumanMaterial(c.getHumanMaterial());d.setFeedbackRevision(c.getRevision());
+            }
+            for (var part:d.getComponents()) if (sameBox(c,part.getPartType(),part.getX1(),part.getY1(),part.getX2(),part.getY2())) {
+                part.setLearningCaseId(c.getId());part.setQueryRecommended(c.getQueryRecommended());part.setFeedbackState(c.getFeedbackState());
+                part.setHumanMaterial(c.getHumanMaterial());part.setFeedbackRevision(c.getRevision());
+            }
+        }
+    }
+
+    private static boolean sameBox(ComponentLearningCase c,String part,Integer x1,Integer y1,Integer x2,Integer y2) {
+        return part.equals(c.getPartType())&&Objects.equals(x1,c.getX1())&&Objects.equals(y1,c.getY1())
+            &&Objects.equals(x2,c.getX2())&&Objects.equals(y2,c.getY2());
+    }
+
+    /** Explicit opt-in attribute confirmations supply labels, never model weights. */
+    @Transactional
+    public void submitAttributeLabels(AiRequest scan,Detection d,Map<String,BottleAttributeDTO> values,String basis) {
+        var actor=current.get();
+        var snapshots=cases.findByScanIdOrderByPriorityDesc(scan.getId()).stream()
+            .filter(item->Objects.equals(d.getId(),item.getDetectionId())).toList();
+        if (snapshots.isEmpty()) throw error(HttpStatus.CONFLICT,"Lượt quét chưa lưu đủ vùng ảnh để đóng góp dữ liệu học. Hãy quét lại ảnh.");
+        if (values.entrySet().stream().noneMatch(entry->entry.getKey().endsWith("Material")&&"KNOWN".equals(entry.getValue().getStatus())))
+            throw error(HttpStatus.BAD_REQUEST,"Cần xác nhận ít nhất một vật liệu để đóng góp dữ liệu học.");
+        for (var snapshot:snapshots) {
+            var attribute=values.get(("object".equals(snapshot.getPartType())?"body":snapshot.getPartType())+"Material");
+            if (attribute==null || !"KNOWN".equals(attribute.getStatus())) continue;
+            var item=cases.findLocked(snapshot.getId()).orElseThrow();
+            if (!"OPEN".equals(item.getFeedbackState())) continue;
+            item.setHumanMaterial(attribute.getValue());item.setVerificationBasis("PHYSICAL_CHECK".equals(basis)?"PHYSICAL_CHECK":"PACKAGING_MARK");
+            item.setRegionCorrect(true);item.setTrainingConsent(true);item.setSubmittedBy(actor);item.setSubmittedAt(Instant.now());
+            item.setHumanNote("Xác nhận thuộc tính của chai với đồng ý dùng ảnh và kiểm tra khung vùng.");item.setFeedbackState("PENDING");
+            cases.saveAndFlush(item);
+        }
+    }
+
     @Transactional
     public void attachCases(AiResponseDetailsDTO snapshot,DetailedAnalysisDTO result) {
         var scan=requests.findForUpdate(snapshot.getId()).orElseThrow(()->error(HttpStatus.NOT_FOUND,"Không tìm thấy lượt quét."));

@@ -29,8 +29,18 @@ public class Detection {
     @Column(name = "label_display", length = 180)
     private String labelDisplay;
 
+    @Column(length = 40)
+    private String objectLabel;
+    @Column(length = 20)
+    private String objectSource;
+    @Column(length = 16)
+    private String regionType;
+    private Float objectConfidence;
+
     @Column(name = "confidence")
     private Float confidence;
+    @Column(length = 32)
+    private String materialUnknownReason;
 
     @Column(name = "annotated_url", length = 1000)
     private String annotatedUrl;
@@ -55,6 +65,19 @@ public class Detection {
 
     @Column(length = 30)
     private String componentAnalysisStatus;
+
+    private Float detectorConfidence;
+    @Column(length = 30)
+    private String objectStatus;
+    @Column(length = 160)
+    private String attributeModelVersion;
+    @Lob @Column(columnDefinition = "LONGTEXT")
+    private String attributesJson;
+    @Lob @Column(columnDefinition = "LONGTEXT")
+    private String confirmedAttributesJson;
+    @Column(length = 40)
+    private String attributeConfirmationBasis;
+    private java.time.Instant attributeConfirmedAt;
 
     @OneToMany(mappedBy = "detection", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("id ASC")

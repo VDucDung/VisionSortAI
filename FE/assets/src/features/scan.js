@@ -1,7 +1,10 @@
 // scan: page-scoped state and behavior. No browser work runs at import time.
 export function createScan(context) {
+  function pipelineChoice(){
+    return `<div class="pipeline-choice"><label for="pipeline"><strong>Chọn luồng nhận diện</strong></label><select id="pipeline"><option value="legacy">Luồng cũ · YOLO11n + ResNet50 cũ</option><option value="regions">Luồng mới · YOLO11s + ResNet50 mới</option></select><p class="small muted">Luồng mới tìm thêm vị trí thân, nắp và nhãn chai. Kết quả chưa rõ vẫn cần bạn kiểm tra.</p></div>`;
+  }
   function home() {
-    context.ui.shell(`<section class="hero"><div class="hero-copy"><span class="tag dot">MỘT THÓI QUEN NHỎ. MỘT TƯƠNG LAI XANH.</span><h1>Phân loại đúng.<br>Bắt đầu <em>từ bạn.</em></h1><p>Chụp một bức ảnh, để AI giúp bạn nhận diện vật liệu và tìm cách phân loại phù hợp. Đơn giản hơn mỗi ngày.</p><div class="hero-note">${context.ui.icon('leaf')} Cùng tạo nên một vòng đời mới cho rác thải.</div></div><div class="upload-card"><div class="upload-top"><h2>Hôm nay bạn muốn phân loại gì?</h2><span class="tag">AI SCAN</span></div><label class="dropzone" id="dropzone" tabindex="0" for="file"><img class="illustration" src="../assets/scan-illustration.svg" alt="Chai nhựa và lon trong khung nhận diện"/><h3>Kéo thả ảnh vào đây</h3><p class="muted">hoặc nhấn để chọn ảnh từ thiết bị</p></label><input class="sr-only" type="file" id="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"/><input hidden type="file" id="camera" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" capture="environment"/><div class="upload-actions"><button class="btn primary" id="scan">${context.ui.icon('scan')} Phân tích ảnh ${context.ui.icon('arrow')}</button><button class="btn secondary" id="camera-button" aria-label="Chụp ảnh bằng camera" title="Chụp ảnh">${context.ui.icon('camera')}</button></div><div id="upload-error" class="error-text" role="alert" style="margin-top:10px"></div><p class="fineprint">JPG, PNG, WebP · Tối đa 10 MB / 12 MP · Một ảnh mỗi lượt</p></div></section><section class="material-strip" aria-label="Vật liệu được hỗ trợ"><div class="intro"><strong>Nhận diện 4 nhóm vật liệu</strong>Phân loại từ những thứ quen thuộc.</div>${Object.entries(context.ui.materials).map(([code,m])=>`<div class="material-item">${context.ui.materialIcon(code)}<div><strong>${m.name}</strong><p>${m.hint}</p></div></div>`).join('')}</section><section><div class="section-title"><h2>Ba bước, một thay đổi nhỏ.</h2><span class="eyebrow">DỄ BẮT ĐẦU · DỄ DUY TRÌ</span></div><div class="steps">${[['Chọn hoặc chụp ảnh','Đặt vật thể rõ nét trong khung hình, đủ ánh sáng.'],['Để AI nhận diện','Xem vật liệu, độ tin cậy và gợi ý thu gom.'],['Phân loại & lưu lại','Làm theo hướng dẫn, xem lại mọi lượt quét trong lịch sử.']].map(([t,d],i)=>`<div class="step"><span class="step-number">0${i+1}</span><div><h3>${t}</h3><p>${d}</p></div></div>`).join('')}</div></section>`);
+    context.ui.shell(`<section class="hero"><div class="hero-copy"><span class="tag dot">MỘT THÓI QUEN NHỎ. MỘT TƯƠNG LAI XANH.</span><h1>Phân loại đúng.<br>Bắt đầu <em>từ bạn.</em></h1><p>Chụp một bức ảnh, để AI giúp bạn nhận diện vật liệu và tìm cách phân loại phù hợp. Đơn giản hơn mỗi ngày.</p><div class="hero-note">${context.ui.icon('leaf')} Cùng tạo nên một vòng đời mới cho rác thải.</div></div><div class="upload-card"><div class="upload-top"><h2>Hôm nay bạn muốn phân loại gì?</h2><span class="tag">AI SCAN</span></div><label class="dropzone" id="dropzone" tabindex="0" for="file"><img class="illustration" src="../assets/scan-illustration.svg" alt="Chai nhựa và lon trong khung nhận diện"/><h3>Kéo thả ảnh vào đây</h3><p class="muted">hoặc nhấn để chọn ảnh từ thiết bị</p></label><input class="sr-only" type="file" id="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"/><input hidden type="file" id="camera" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" capture="environment"/>${pipelineChoice()}<div class="upload-actions"><button class="btn primary" id="scan">${context.ui.icon('scan')} Phân tích ảnh ${context.ui.icon('arrow')}</button><button class="btn secondary" id="camera-button" aria-label="Chụp ảnh bằng camera" title="Chụp ảnh">${context.ui.icon('camera')}</button></div><div id="upload-error" class="error-text" role="alert" style="margin-top:10px"></div><p class="fineprint">JPG, PNG, WebP · Tối đa 10 MB / 12 MP · Một ảnh mỗi lượt</p></div></section><section class="material-strip" aria-label="Vật liệu được hỗ trợ"><div class="intro"><strong>Nhận diện 4 nhóm vật liệu</strong>Phân loại từ những thứ quen thuộc.</div>${Object.entries(context.ui.materials).map(([code,m])=>`<div class="material-item">${context.ui.materialIcon(code)}<div><strong>${m.name}</strong><p>${m.hint}</p></div></div>`).join('')}</section><section><div class="section-title"><h2>Ba bước, một thay đổi nhỏ.</h2><span class="eyebrow">DỄ BẮT ĐẦU · DỄ DUY TRÌ</span></div><div class="steps">${[['Chọn hoặc chụp ảnh','Đặt vật thể rõ nét trong khung hình, đủ ánh sáng.'],['Để AI nhận diện','Xem vật liệu, độ tin cậy và gợi ý thu gom.'],['Phân loại & lưu lại','Làm theo hướng dẫn, xem lại mọi lượt quét trong lịch sử.']].map(([t,d],i)=>`<div class="step"><span class="step-number">0${i+1}</span><div><h3>${t}</h3><p>${d}</p></div></div>`).join('')}</div></section>`);
     const drop = context.window.document.querySelector('#dropzone'), input=context.window.document.querySelector('#file'), camera=context.window.document.querySelector('#camera');
     const button=context.window.document.querySelector('#scan'), error=context.window.document.querySelector('#upload-error');
     let selected, preview, busy = false;
@@ -30,7 +33,9 @@ export function createScan(context) {
     button.addEventListener('click',async()=>{
       if(busy)return;
       if(!selected){error.textContent='Bạn cần chọn hoặc chụp một ảnh trước khi phân tích.';input.focus();return;}
-      busy=true; button.disabled=true; input.disabled=true; camera.disabled=true;
+      const pipeline=context.window.document.querySelector('#pipeline');
+      const selectedPipeline=pipeline.value;
+      busy=true; button.disabled=true; input.disabled=true; camera.disabled=true;pipeline.disabled=true;
       context.window.document.querySelector('#camera-button').disabled=true; drop.setAttribute('aria-disabled','true'); error.textContent='';
       try {
         if(!context.runtime.account || !context.runtime.session?.token) {
@@ -41,8 +46,8 @@ export function createScan(context) {
         for(let attempt=0;attempt<2;attempt++) {
           button.innerHTML='<span class="spinner"></span> Đang phân tích ảnh…';
           try {
-            await ensureScanApi();
-            const form=new context.window.FormData();form.append('file',selected);
+            await ensureScanApi(selectedPipeline);
+            const form=new context.window.FormData();form.append('file',selected);form.append('pipeline',selectedPipeline);
             const result=await context.runtime.api('/scans',{method:'POST',body:form}); context.window.location.href=context.runtime.pageUrl(`result_analys.html?id=${result.id}`); return;
           } catch(e) {
             if(!e.authRequired || attempt!==0)throw e;
@@ -53,24 +58,28 @@ export function createScan(context) {
         }
       } catch(e){error.textContent=e.message;}
       finally {
-        busy=false; button.disabled=false; input.disabled=false; camera.disabled=false;
+        busy=false; button.disabled=false; input.disabled=false; camera.disabled=false;pipeline.disabled=false;
         context.window.document.querySelector('#camera-button').disabled=false;drop.removeAttribute('aria-disabled');
         button.innerHTML=`${context.ui.icon('scan')} Phân tích ảnh ${context.ui.icon('arrow')}`;
       }
     });
   }
 
-  let scanApiChecked = false;
+  let scanApiInfo = null;
 
-  async function ensureScanApi() {
-    if(scanApiChecked)return;
+  async function ensureScanApi(pipeline) {
+    if(scanApiInfo){
+      if(pipeline==='regions' && scanApiInfo.pipelineApiVersion!==1)throw new Error('BE chưa hỗ trợ chọn hai luồng. Hãy khởi động lại BE mới; ảnh vẫn được giữ.');
+      return;
+    }
     let response;
     try { response=await context.window.fetch(context.runtime.API+'/system/info',{cache:'no-store',signal:context.window.AbortSignal.timeout(10000)}); }
     catch { throw new Error('Không kết nối được BE. Kiểm tra backend trên cổng đã cấu hình; ảnh vẫn được giữ.'); }
     if(!response.ok)throw new Error('BE đang chạy bản cũ hoặc sai project, chưa có API phân tích mới. Cần khởi động lại BE từ thư mục BE/hauiTrash. Ảnh vẫn được giữ.');
     const info=await response.json();
     if(info.scanApiVersion!==1)throw new Error('Phiên bản BE chưa tương thích với trang phân tích. Hãy cập nhật và khởi động lại BE.');
-    scanApiChecked=true;
+    scanApiInfo=info;
+    if(pipeline==='regions' && info.pipelineApiVersion!==1)throw new Error('BE chưa hỗ trợ chọn hai luồng. Hãy khởi động lại BE mới; ảnh vẫn được giữ.');
   }
 
   return {home};

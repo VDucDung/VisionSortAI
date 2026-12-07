@@ -33,6 +33,7 @@ class ScanWorkspaceIntegrationTest {
     @Autowired MockMvc mvc;
     @Autowired AccountRepository accounts;
     @Autowired AiRequestRepository requests;
+    @Autowired ComponentLearningCaseRepository learningCases;
     @Autowired JwtUtil jwt;
     @Autowired ObjectMapper json;
     @Autowired org.springframework.security.crypto.password.PasswordEncoder passwords;
@@ -41,6 +42,89 @@ class ScanWorkspaceIntegrationTest {
     @MockitoBean YoloClient model;
     static AtomicInteger sequence = new AtomicInteger(1000000);
     Account owner, other, admin;
+    @Test void integratedScanCollectsHumanLabelsWithConsentAndPreservesPredictions() throws Exception {
+        var attrs=new java.util.LinkedHashMap<String,com.example.hauiTrash.dto.BottleAttributeDTO>();
+        for (var key:com.example.hauiTrash.service.BottleAttributes.KEYS)
+            attrs.put(key,new com.example.hauiTrash.dto.BottleAttributeDTO("unknown",null,"UNKNOWN","MODEL",false));
+        attrs.put("bodyMaterial",new com.example.hauiTrash.dto.BottleAttributeDTO("glass",.84f,"KNOWN","MODEL",false));
+        var d=new YoloPredictResponseDTO.DetectionDTO();
+        d.setLabel("glass");d.setLabelDisplay("Chai · thủy tinh");d.setObjectLabel("bottle");d.setRegionType("object");
+        d.setObjectStatus("BOTTLE");d.setObjectConfidence(.67f);d.setConfidence(.84f);d.setDetectorConfidence(.93f);
+        d.setAttributes(attrs);d.setAttributeModelVersion("region-fixture");d.setNeedsConfirm(true);
+        d.setX1(0);d.setY1(0);d.setX2(200);d.setY2(200);d.setComponentAnalysisStatus("COMPLETED");
+        var body=new YoloPredictResponseDTO.ComponentDTO();body.setPartType("body");body.setMaterial("unknown");
+        body.setMaterialUnknownReason("UNSUPPORTED_REGION");body.setDetectionConfidence(.91f);body.setMaterialConfidence(.62f);
+        body.setX1(0);body.setY1(20);body.setX2(200);body.setY2(200);
+        var label=new YoloPredictResponseDTO.ComponentDTO();label.setPartType("label");label.setMaterial("unknown");
+        label.setMaterialUnknownReason("UNSUPPORTED_REGION");label.setDetectionConfidence(.9f);label.setMaterialConfidence(.62f);
+        label.setX1(20);label.setY1(60);label.setX2(180);label.setY2(150);d.setComponents(List.of(body,label));
+        var prediction=new YoloPredictResponseDTO();prediction.setDetections(List.of(d));prediction.setImageWidth(200);prediction.setImageHeight(200);
+        prediction.setAnalysisMode("object_part_cascade");prediction.setComponentModelVersion("region-fixture");prediction.setComponentsApiVersion(1);
+        when(model.predictByImageUrlForPipeline(anyInt(),anyString(),eq("regions"))).thenReturn(prediction);
+        var response=mvc.perform(multipart("/api/v1/scans").file(new MockMultipartFile("file","a.jpg","image/jpeg",new byte[]{1}))
+            .param("pipeline","regions").header("Authorization",token(owner))).andExpect(status().isOk())
+            .andExpect(jsonPath("detections[0].components[0].material").value("glass"))
+            .andExpect(jsonPath("detections[0].components[0].materialSource").value("WHOLE_OBJECT"))
+            .andExpect(jsonPath("detections[0].components[1].materialUnknownReason").value("UNSUPPORTED_REGION"))
+            .andExpect(jsonPath("detections[0].learningCaseId").isString()).andReturn();
+        var saved=json.readTree(response.getResponse().getContentAsByteArray());int id=saved.get("id").asInt(),detection=saved.at("/detections/0/id").asInt();
+        assertEquals(3,learningCases.findByScanIdOrderByPriorityDesc(id).size());
+        String url="/api/v1/scans/"+id+"/attributes/"+detection;
+        var values=java.util.Map.of("bodyMaterial","plastic","capPresence","absent","capMaterial","not_applicable","labelPresence","present","labelMaterial","paper");
+        String noConsent=json.writeValueAsString(java.util.Map.of("isBottle",true,"verificationBasis","PHYSICAL_CHECK","attributes",values));
+        mvc.perform(patch(url).header("Authorization",token(owner)).contentType(MediaType.APPLICATION_JSON).content(noConsent))
+            .andExpect(status().isOk()).andExpect(jsonPath("detections[0].labelDisplay").value("Chai · nhựa"))
+            .andExpect(jsonPath("detections[0].components[0].material").value("plastic"))
+            .andExpect(jsonPath("detections[0].components[0].materialSource").value("HUMAN"))
+            .andExpect(jsonPath("detections[0].predictedAttributes.bodyMaterial.value").value("glass"));
+        assertTrue(learningCases.findByScanIdOrderByPriorityDesc(id).stream().allMatch(c->"OPEN".equals(c.getFeedbackState())));
+        String consent=json.writeValueAsString(java.util.Map.of("isBottle",true,"verificationBasis","PHYSICAL_CHECK","attributes",values,"trainingConsent",true,"regionsCorrect",true));
+        mvc.perform(patch(url).header("Authorization",token(other)).contentType(MediaType.APPLICATION_JSON).content(consent)).andExpect(status().isForbidden());
+        mvc.perform(patch(url).header("Authorization",token(owner)).contentType(MediaType.APPLICATION_JSON).content(consent))
+            .andExpect(status().isOk()).andExpect(jsonPath("detections[0].feedbackState").value("PENDING"));
+        var records=learningCases.findByScanIdOrderByPriorityDesc(id);
+        assertTrue(records.stream().allMatch(c->"PENDING".equals(c.getFeedbackState())&&Boolean.TRUE.equals(c.getTrainingConsent())));
+        assertEquals("glass",records.stream().filter(c->"object".equals(c.getPartType())).findFirst().orElseThrow().getPredictedMaterial());
+        assertEquals("plastic",records.stream().filter(c->"body".equals(c.getPartType())).findFirst().orElseThrow().getHumanMaterial());
+        mvc.perform(get("/api/v1/scans/"+id+"/learning").header("Authorization",token(other))).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/admin/learning/export").header("Authorization",token(admin)))
+            .andExpect(status().isOk()).andExpect(jsonPath("records").isEmpty());
+        var item=records.get(0);
+        mvc.perform(post("/api/v1/admin/learning/"+item.getId()+"/review").header("Authorization",token(admin)).contentType(MediaType.APPLICATION_JSON)
+            .content(json.writeValueAsString(java.util.Map.of("decision","APPROVE","revision",item.getRevision())))).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/admin/learning/export").header("Authorization",token(admin)))
+            .andExpect(status().isOk()).andExpect(jsonPath("records[0].trainingConsent").value(true)).andExpect(jsonPath("records[0].adminReviewed").value(true));
+        verify(model,times(1)).predictByImageUrlForPipeline(anyInt(),anyString(),eq("regions"));
+        verify(model,never()).predictDetailed(anyInt(),anyString(),anyList());
+    }
+    @Test void selectedRegionPipelineIsSavedAndUsedAgainOnRetry() throws Exception {
+        var result=new YoloPredictResponseDTO();result.setAnalysisMode("object_part_cascade");result.setDetections(List.of());
+        when(model.predictByImageUrlForPipeline(anyInt(),anyString(),eq("regions"))).thenReturn(result);
+        var response=mvc.perform(multipart("/api/v1/scans").file(new MockMultipartFile("file","a.jpg","image/jpeg",new byte[]{1}))
+            .param("pipeline","regions").header("Authorization",token(owner)))
+            .andExpect(status().isOk()).andExpect(jsonPath("pipelineKey").value("regions"))
+            .andExpect(jsonPath("pipelineLabel").value(org.hamcrest.Matchers.containsString("YOLO11s"))).andReturn();
+        int id=json.readTree(response.getResponse().getContentAsString()).get("id").asInt();
+        var saved=requests.findById(id).orElseThrow();assertEquals("regions",saved.getPipelineKey());
+        saved.setStatus(RequestStatus.ERROR);saved.setFinishedAt(null);requests.save(saved);clearInvocations(model);
+        mvc.perform(post("/api/v1/scans/"+id+"/retry").header("Authorization",token(owner)))
+            .andExpect(status().isOk()).andExpect(jsonPath("pipelineKey").value("regions"));
+        verify(model).predictByImageUrlForPipeline(eq(id),anyString(),eq("regions"));
+        verify(model,never()).predictByImageUrl(anyInt(),anyString());
+    }
+    @Test void invalidPipelineIsRejectedBeforeUploading() throws Exception {
+        mvc.perform(multipart("/api/v1/scans").file(new MockMultipartFile("file","a.jpg","image/jpeg",new byte[]{1}))
+            .param("pipeline","unknown-service").header("Authorization",token(owner))).andExpect(status().isBadRequest());
+        verify(cloud,never()).uploadImage(any());verifyNoInteractions(model);
+    }
+    @Test void legacyRemainsTheDefaultAndIsLabelledInResults() throws Exception {
+        int id=scan();
+        mvc.perform(get("/api/v1/scans/"+id).header("Authorization",token(owner)))
+            .andExpect(status().isOk()).andExpect(jsonPath("pipelineKey").value("legacy"))
+            .andExpect(jsonPath("pipelineLabel").value(org.hamcrest.Matchers.containsString("YOLO11n")));
+        verify(model).predictByImageUrl(anyInt(),anyString());
+        verify(model,never()).predictByImageUrlForPipeline(anyInt(),anyString(),anyString());
+    }
     @BeforeEach void setup() {
         owner = account(AccountRole.USER); other = account(AccountRole.USER); admin = account(AccountRole.ADMIN);
         when(cloud.uploadImage(any())).thenReturn("https://res.cloudinary.com/example/original.png");
@@ -62,44 +146,49 @@ class ScanWorkspaceIntegrationTest {
             .andExpect(jsonPath("detections[0].label").value("plastic")).andReturn();
         return json.readTree(response.getResponse().getContentAsString()).get("id").asInt();
     }
-    @Test void detailedEndpointUsesSavedParentsAndPreservesLegacyHistory() throws Exception {
+    @Test void detailedRouteIsRetiredAndCannotRunASecondModel() throws Exception {
         int id=scan();
-        var before=mvc.perform(get("/api/v1/scans/"+id).header("Authorization",token(owner)))
-            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        int detectionId=json.readTree(before).get("detections").get(0).get("id").asInt();
-        var detail=new com.example.hauiTrash.dto.DetailedAnalysisDTO();
-        detail.setRequestId(id);detail.setStatus("COMPLETED");detail.setExperimental(true);detail.setModelVersion("experiment-test");
-        detail.setImageWidth(100);detail.setImageHeight(100);detail.setComponentCount(1);
-        var parent=new com.example.hauiTrash.dto.DetailedAnalysisDTO.ParentDTO();parent.setDetectionId(detectionId);
-        parent.setComponentAnalysisStatus("COMPLETED");
-        parent.setComponents(List.of(com.example.hauiTrash.dto.AiResponseDetailsDTO.ComponentDTO.builder()
-            .partType("cap").material("unknown").detectionConfidence(.8f).materialConfidence(.5f)
-            .x1(4).y1(5).x2(10).y2(12).build()));detail.setParents(List.of(parent));
-        when(model.predictDetailed(eq(id),anyString(),anyList())).thenReturn(detail);
         mvc.perform(post("/api/v1/scans/"+id+"/detailed")).andExpect(status().isUnauthorized());
         mvc.perform(post("/api/v1/scans/"+id+"/detailed").header("Authorization",token(other))).andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/scans/"+id+"/detailed").header("Authorization",token(owner))).andExpect(status().isGone());
         verify(model,never()).predictDetailed(anyInt(),anyString(),anyList());
-        mvc.perform(post("/api/v1/scans/"+id+"/detailed").header("Authorization",token(owner)))
-            .andExpect(status().isOk()).andExpect(jsonPath("componentCount").value(1))
-            .andExpect(jsonPath("parents[0].components[0].material").value("unknown"))
-            .andExpect(jsonPath("parents[0].components[0].status").value("NEEDS_CONFIRM"));
-        verify(model).predictDetailed(eq(id),eq("https://res.cloudinary.com/example/original.png"),
-            eq(List.of(java.util.Map.of("id",detectionId,"x1",3,"y1",4,"x2",20,"y2",30))));
-        mvc.perform(post("/api/v1/scans/"+id+"/detailed").header("Authorization",token(admin))).andExpect(status().isOk());
-        var after=mvc.perform(get("/api/v1/scans/"+id).header("Authorization",token(owner)))
-            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        assertEquals(json.readTree(before),json.readTree(after));
-        verify(model,times(1)).predictByImageUrl(anyInt(),anyString());
+        mvc.perform(get("/api/v1/scans/"+id).header("Authorization",token(owner))).andExpect(status().isOk()).andExpect(jsonPath("count").value(1));
     }
-    @Test void failedDetailedServiceDoesNotChangeSavedScanOrSession() throws Exception {
+    @Test void fiveAttributesPersistAndConfirmWithoutASecondInference() throws Exception {
+        var d=new YoloPredictResponseDTO.DetectionDTO();d.setLabel("plastic");d.setLabelDisplay("Chai nhựa");
+        d.setConfidence(.93f);d.setNeedsConfirm(true);d.setX1(3);d.setY1(4);d.setX2(20);d.setY2(30);
+        d.setAttributes(BottleAttributesTest.fixture());d.setDetectorConfidence(.8f);d.setObjectStatus("NEEDS_CONFIRM");d.setAttributeModelVersion("resnet50-partial");
+        var response=new YoloPredictResponseDTO();response.setDetections(List.of(d));
+        when(model.predictByImageUrl(anyInt(),anyString())).thenReturn(response);
         int id=scan();
-        when(model.predictDetailed(eq(id),anyString(),anyList())).thenThrow(new RuntimeException("offline"));
-        mvc.perform(post("/api/v1/scans/"+id+"/detailed").header("Authorization",token(owner)))
-            .andExpect(status().isServiceUnavailable());
+        var saved=json.readTree(mvc.perform(get("/api/v1/scans/"+id).header("Authorization",token(owner))).andReturn().getResponse().getContentAsString());
+        int detectionId=saved.get("detections").get(0).get("id").asInt();
+        assertEquals("MODEL_UNAVAILABLE",saved.at("/detections/0/attributes/capPresence/status").asText());
+        assertEquals("NEEDS_INFORMATION",saved.at("/detections/0/guidance/status").asText());
+        String url="/api/v1/scans/"+id+"/attributes/"+detectionId;
+        String body="{\"verificationBasis\":\"PHYSICAL_CHECK\",\"isBottle\":true,\"attributes\":{\"bodyMaterial\":\"glass\",\"capPresence\":\"absent\",\"capMaterial\":\"not_applicable\",\"labelPresence\":\"present\",\"labelMaterial\":\"paper\"}}";
+        mvc.perform(patch(url).header("Authorization",token(other)).contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isForbidden());
+        mvc.perform(patch(url).header("Authorization",token(owner)).contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isOk()).andExpect(jsonPath("detections[0].attributes.bodyMaterial.value").value("glass"))
+            .andExpect(jsonPath("detections[0].attributes.bodyMaterial.source").value("HUMAN"))
+            .andExpect(jsonPath("detections[0].predictedAttributes.bodyMaterial.value").value("plastic"))
+            .andExpect(jsonPath("detections[0].attributes.capMaterial.status").value("NOT_APPLICABLE"))
+            .andExpect(jsonPath("detections[0].guidance.status").value("CONDITIONAL"));
         mvc.perform(get("/api/v1/scans/"+id).header("Authorization",token(owner)))
-            .andExpect(status().isOk()).andExpect(jsonPath("status").value("DONE"))
-            .andExpect(jsonPath("count").value(1)).andExpect(jsonPath("componentCount").value(0));
+            .andExpect(jsonPath("detections[0].attributes.bodyMaterial.verified").value(true));
+        mvc.perform(patch(url).header("Authorization",token(owner)).contentType(MediaType.APPLICATION_JSON)
+            .content("{\"isBottle\":false}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("count").value(1))
+            .andExpect(jsonPath("detections[0].objectStatus").value("NOT_BOTTLE"))
+            .andExpect(jsonPath("detections[0].label").value("plastic"))
+            .andExpect(jsonPath("detections[0].labelDisplay").value("Rác nhựa"));
+        var history=json.readTree(mvc.perform(get("/api/v1/scans").param("q",String.valueOf(id)).header("Authorization",token(owner)))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        boolean found=false;
+        for (var row:history.get("items")) if(row.get("id").asInt()==id){found=true;assertEquals(1,row.get("count").asInt());}
+        assertTrue(found);
         verify(model,times(1)).predictByImageUrl(anyInt(),anyString());
+        verify(model,never()).predictDetailed(anyInt(),anyString(),anyList());
     }
     @Test void authenticationRolesAndRetiredRoutes() throws Exception {
         mvc.perform(get("/api/v1/scans")).andExpect(status().isUnauthorized());

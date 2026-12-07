@@ -29,6 +29,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class ComponentLearningIntegrationTest {
     @Autowired MockMvc mvc;@Autowired ObjectMapper json;@Autowired JwtUtil jwt;
     @Autowired AccountRepository accounts;@Autowired AiRequestRepository scans;@Autowired ComponentLearningCaseRepository cases;
+    @Autowired com.example.hauiTrash.service.ComponentLearningService learning;
+    DetailedAnalysisDTO historicalSnapshot;
     @MockitoBean YoloClient model;@MockitoBean CloudinaryService cloud;
     static AtomicInteger sequence=new AtomicInteger(3000000);
     Account owner,other,admin;AiRequest scan;String labelCase;long beforeCases;
@@ -45,13 +47,21 @@ class ComponentLearningIntegrationTest {
         response.setModelVersion("test-hitl-v1");response.setImageWidth(100);response.setImageHeight(200);response.setComponentCount(3);
         var p=new DetailedAnalysisDTO.ParentDTO();p.setDetectionId(parent.getId());p.setComponentAnalysisStatus("COMPLETED");
         p.setComponents(List.of(component("body","plastic",.96f,20,40,90,190),component("cap","plastic",.91f,40,0,70,30),component("label","paper",.54f,25,70,85,120)));
-        response.setParents(List.of(p));when(model.predictDetailed(eq(scan.getId()),anyString(),anyList())).thenReturn(response);
+        response.setParents(List.of(p));historicalSnapshot=response;
         var detail=analyze();labelCase=detail.get("parents").get(0).get("components").get(2).get("learningCaseId").asText();
     }
     AiResponseDetailsDTO.ComponentDTO component(String part,String material,float score,int x1,int y1,int x2,int y2){return AiResponseDetailsDTO.ComponentDTO.builder()
         .partType(part).material(material).materialConfidence(score).detectionConfidence(.9f).x1(x1).y1(y1).x2(x2).y2(y2).build();}
-    JsonNode analyze() throws Exception{return json.readTree(mvc.perform(post(route()+"/detailed").header("Authorization",token(owner)))
-        .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());}
+    JsonNode analyze() throws Exception {
+        // Reopen an existing historical snapshot; the retired inference route is never called.
+        var holder=org.springframework.security.core.context.SecurityContextHolder.getContext();
+        var previous=holder.getAuthentication();
+        try {
+            holder.setAuthentication(new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(owner,null,List.of()));
+            learning.attachCases(AiResponseDetailsDTO.builder().id(scan.getId()).cloudinaryUrl(scan.getCloudinaryUrl()).build(),historicalSnapshot);
+            return json.valueToTree(historicalSnapshot);
+        } finally { holder.setAuthentication(previous); }
+    }
     Map<String,Object> answer(String material,String basis,boolean region,boolean consent){return new HashMap<>(Map.of("material",material,"verificationBasis",basis,"regionCorrect",region,"trainingConsent",consent,"revision",0,"note","Đã kiểm tra"));}
     JsonNode feedback(Map<String,Object> body) throws Exception{return json.readTree(mvc.perform(post(route()+"/learning/"+labelCase+"/feedback").header("Authorization",token(owner))
         .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());}

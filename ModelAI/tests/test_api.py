@@ -54,6 +54,18 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.json()["modelsReady"])
 
+    def test_readiness_reports_loaded_part_head_version_classes_and_threshold(self):
+        classifier=SimpleNamespace(trained_heads=('object','material','cap_material'),
+            material_supported_regions=('object','cap'),model_version='evaluated-cap-release',
+            part_material_classes={'cap':('metal','plastic')},part_material_thresholds={'cap':.8})
+        with patch.object(api,'get_models',return_value=(SimpleNamespace(region_localizer=True),classifier)):
+            response=self.client.get('/health')
+        readiness=response.json()['classifierReadiness']
+        self.assertEqual(readiness['checkpointVersion'],'evaluated-cap-release')
+        self.assertEqual(readiness['partMaterialClasses'],{'cap':['metal','plastic']})
+        self.assertEqual(readiness['partMaterialThresholds'],{'cap':.8})
+        self.assertFalse(readiness['labelMaterialAvailable'])
+
     def test_invalid_upload_returns_400_for_both_routes(self):
         for route in ("/predict-image", "/predict-image-json"):
             with self.subTest(route=route):
@@ -105,11 +117,12 @@ class ApiTests(unittest.TestCase):
                               xyxy=torch.tensor([[0, 0, 40, 40]]))
         yolo = Mock(return_value=[SimpleNamespace(boxes=[box], names={0: "Bottle"})])
         with patch.object(config, "RESNET_CONF_THRESHOLD", 0.7), \
-                patch.object(inference, "get_class_labels_batch", return_value=[("unknown", 0.6)]), \
+                patch.object(inference, "decode", return_value=[{k: {"value": "unknown", "confidence": .6, "status": "UNKNOWN"} for k in __import__('trashsmart.attributes', fromlist=['HEADS']).HEADS}]), \
                 patch.object(inference, "upload_image_bytes_to_cloudinary", return_value="https://example.com/a.jpg"), \
                 patch.object(inference, "upload_crop_to_cloudinary", return_value="https://example.com/c.jpg"):
-            result = api.process_image(np.zeros((40, 40, 3), np.uint8), yolo,
-                                       lambda batch: torch.zeros((1, 4)))
+            classifier=Mock(return_value=torch.zeros((1, 4)))
+            classifier.trained_heads=[]; classifier.model_version='test'
+            result = api.process_image(np.zeros((40, 40, 3), np.uint8), yolo, classifier)
         self.assertTrue(result["requiresConfirmation"])
         self.assertTrue(result["detections"][0]["needsConfirm"])
 

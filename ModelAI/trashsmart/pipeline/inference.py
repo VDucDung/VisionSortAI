@@ -7,7 +7,8 @@ import numpy as np
 import torch
 from trashsmart.pipeline import config
 from trashsmart.pipeline.storage import upload_image_bytes_to_cloudinary, upload_crop_to_cloudinary
-from trashsmart.components.inference import attach_components
+from trashsmart.attributes import decode, HEADS, unknown
+from trashsmart.pipeline.models import detector_version
 from trashsmart.pipeline.utils import (
     build_detection_label, build_vietnamese_detection_label, draw_label_box,
     enhance_for_display, get_class_labels_batch, preprocess_batch_for_resnet,
@@ -69,6 +70,8 @@ def _process_bottles(
 
             yolo_cls_id = int(box.cls.item())
             raw_yolo_label = result.names.get(yolo_cls_id, "unknown")
+            if str(raw_yolo_label).strip().lower() not in {"bottle", "chai", "item", "glass", "metal", "paper", "plastic"}:
+                continue
             x1, y1, x2, y2 = map(int, box.xyxy[0])
             x1, y1, x2, y2 = clamp_bbox(x1, y1, x2, y2, w, h)
 
@@ -78,7 +81,7 @@ def _process_bottles(
 
             valid_items.append({
                 "crop":           crop,
-                "yolo_label":     config.YOLO_OBJECT_LABEL,
+                "yolo_label":     config.YOLO_OBJECT_LABEL if str(raw_yolo_label).lower() in {"bottle", "chai"} else "rác",
                 "raw_yolo_label": raw_yolo_label,
                 "yolo_conf":      yolo_conf,
                 "bbox":           (x1, y1, x2, y2),
@@ -116,8 +119,17 @@ def _process_bottles(
 
     with inference_lock, torch.no_grad():
         batch_output = resnet_model(batch_tensor)
-
-    resnet_results = get_class_labels_batch(batch_output, config.CLASS_NAMES)
+    attribute_results = decode(batch_output, resnet_model, config.RESNET_CONF_THRESHOLD)
+    # Material classes and generic item boxes do not establish bottle identity.
+    # Keep the material classifier result, but never assign caps/labels to general
+    # waste just because a bottle-specific head produces high confidence.
+    for item, attributes in zip(valid_items, attribute_results):
+        if str(item["raw_yolo_label"]).strip().lower() not in {"bottle", "chai"}:
+            for key in HEADS:
+                if key != "bodyMaterial":
+                    attributes[key] = unknown()
+    resnet_results = [(a["bodyMaterial"]["value"], a["bodyMaterial"]["confidence"] or 0.0)
+                      for a in attribute_results]
 
     # --- Vẽ bounding box với cả YOLO + ResNet label lên ảnh gốc ---
     annotated = image.copy()
@@ -180,7 +192,10 @@ def _process_bottles(
             text_color=(0, 0, 0),
         )
 
-        needs_confirm = resnet_conf < config.RESNET_CONF_THRESHOLD
+        attributes = attribute_results[i - 1]
+        bottle_verified = str(item["raw_yolo_label"]).lower() in {"bottle", "chai"}
+        needs_confirm = (not bottle_verified or len(resnet_model.trained_heads) != len(HEADS)
+                         or any(a["status"] not in {"KNOWN", "NOT_APPLICABLE"} for a in attributes.values()))
         crop_url = None
 
         if needs_confirm:
@@ -206,6 +221,10 @@ def _process_bottles(
             "y2":            y2,
             "annotatedUrl":  annotated_url,
             "needsConfirm":  needs_confirm,
+            "detectorConfidence": round(item["yolo_conf"], 5),
+            "objectStatus": "BOTTLE" if bottle_verified else "NEEDS_CONFIRM",
+            "attributeModelVersion": resnet_model.model_version,
+            "attributes": attributes,
         }
         if crop_url:
             detection["cropUrl"] = crop_url
@@ -232,9 +251,19 @@ def _process_bottles(
 def process_image(image, yolo_model, resnet_model, request_id=None,
                   original_image_url=None, conf=config.CONF_THRESHOLD,
                   iou=config.YOLO_IOU_THRESHOLD, *, inference_lock):
+    if getattr(yolo_model, "region_localizer", False) is True:
+        from trashsmart.regions.inference import response
+        return response(image, yolo_model, resnet_model, request_id=request_id,
+            original_url=original_image_url, conf=conf, iou=iou,
+            image_size=config.YOLO_IMG_SIZE, threshold=config.RESNET_CONF_THRESHOLD, lock=inference_lock)
     response = _process_bottles(
         image, yolo_model, resnet_model, request_id=request_id,
         original_image_url=original_image_url, conf=conf, iou=iou,
         inference_lock=inference_lock,
     )
-    return attach_components(image, response)
+    response["analysisMode"] = "bottle_attributes"
+    response["attributeSchemaVersion"] = 1
+    response["imageWidth"] = image.shape[1]
+    response["imageHeight"] = image.shape[0]
+    response["modelVersions"] = {"detector": detector_version(yolo_model), "classifier": "ResNet50"}
+    return response

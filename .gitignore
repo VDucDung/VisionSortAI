@@ -1,5 +1,8 @@
 # Local cleanup recovery copies and generated caches.
 /.cleanup-archive/
+# Local authoring scratch files and generated report deliverables.
+/.work/
+/output/
 **/__pycache__/
 **/.pytest_cache/
 **/.ipynb_checkpoints/

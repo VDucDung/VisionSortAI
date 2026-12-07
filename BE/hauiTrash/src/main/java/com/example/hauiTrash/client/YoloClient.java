@@ -31,6 +31,16 @@ public class YoloClient {
     @Value("${ai.yolo.base-url:http://127.0.0.1:8000}")
     private String baseUrl;
 
+    @Value("${ai.regions.base-url:}")
+    private String regionsBaseUrl;
+
+    public YoloPredictResponseDTO predictByImageUrlForPipeline(Integer requestId, String imageUrl, String pipeline) {
+        if ("legacy".equals(pipeline)) return predictByImageUrl(requestId,imageUrl);
+        if (!"regions".equals(pipeline)) throw new IllegalArgumentException("Unknown AI pipeline");
+        if (regionsBaseUrl==null || regionsBaseUrl.isBlank()) throw new IllegalStateException("Region AI service is not configured");
+        return call(Map.of("request_id",requestId,"image_url",imageUrl),regionsBaseUrl);
+    }
+
     @Value("${ai.components.base-url:}")
     private String componentsBaseUrl;
 
@@ -55,7 +65,11 @@ public class YoloClient {
     }
 
     private YoloPredictResponseDTO call(Map<String, Object> body) {
-        String url = baseUrl.replaceAll("/+$", "") + "/predict-image-url";
+        return call(body,baseUrl);
+    }
+
+    private YoloPredictResponseDTO call(Map<String, Object> body,String serviceBase) {
+        String url = serviceBase.replaceAll("/+$", "") + "/predict-image-url";
 
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);

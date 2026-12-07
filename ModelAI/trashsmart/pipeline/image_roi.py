@@ -31,6 +31,7 @@ from trashsmart.pipeline.utils import preprocess_batch_for_resnet
 
 from trashsmart.pipeline.config import (
     CLASS_NAMES,
+    RESNET_CONF_THRESHOLD,
     CONF_THRESHOLD,
     CROPS_DIR,
     DEVICE,
@@ -198,7 +199,7 @@ def run_inference_on_rois(
                     continue
                 valid_items.append({
                     "crop":       crop,
-                    "label_yolo": YOLO_OBJECT_LABEL,
+                    "label_yolo": YOLO_OBJECT_LABEL if str(raw_yolo_label).strip().lower() in {"bottle", "chai"} else "rác",
                     "raw_yolo_label": raw_yolo_label,
                     "conf_yolo":  yolo_conf,
                     "bbox":       (bx1, by1, bx2, by2),
@@ -229,10 +230,22 @@ def run_inference_on_rois(
         with torch.no_grad():
             outputs = resnet_model(batch)
 
-        resnet_results = get_class_labels_batch(outputs, CLASS_NAMES)
+        attributes = None
+        if isinstance(outputs, dict):
+            from trashsmart.attributes import decode
+            attributes = decode(outputs, resnet_model, RESNET_CONF_THRESHOLD)
+            from trashsmart.attributes import HEADS, unknown
+            for item, row in zip(valid_items, attributes):
+                if str(item["raw_yolo_label"]).strip().lower() not in {"bottle", "chai"}:
+                    for key in HEADS:
+                        if key != "bodyMaterial":
+                            row[key] = unknown()
+            resnet_results = [(a["bodyMaterial"]["value"], a["bodyMaterial"]["confidence"] or 0.) for a in attributes]
+        else:
+            resnet_results = get_class_labels_batch(outputs, CLASS_NAMES)
 
         os.makedirs(str(CROPS_DIR), exist_ok=True)
-        for item, (resnet_label, resnet_conf) in zip(valid_items, resnet_results):
+        for index, (item, (resnet_label, resnet_conf)) in enumerate(zip(valid_items, resnet_results)):
             combined_label = build_detection_label(item["label_yolo"], resnet_label)
             crop_path = os.path.join(
                 str(CROPS_DIR),
@@ -253,6 +266,7 @@ def run_inference_on_rois(
                 "conf_yolo":    item["conf_yolo"],
                 "roi_idx":      item["roi_idx"],
                 "crop_path":    crop_path,
+                **({"attributes": attributes[index]} if attributes is not None else {}),
             })
 
     return all_detections

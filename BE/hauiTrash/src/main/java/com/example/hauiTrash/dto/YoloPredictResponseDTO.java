@@ -8,6 +8,8 @@ import java.util.Map;
 @Data
 public class YoloPredictResponseDTO {
     private Integer requestId;
+    private Integer imageWidth;
+    private Integer imageHeight;
     private String imageUrl;
     private String annotatedUrl;
     private Map<String, Object> params;
@@ -24,7 +26,12 @@ public class YoloPredictResponseDTO {
         private Integer id;
         private String label;
         private String labelDisplay;
+        private String objectLabel;
+        private String objectSource;
+        private String regionType;
+        private Float objectConfidence;
         private Float confidence;
+        private String materialUnknownReason;
         private String annotatedUrl;
 
         private Integer x1;
@@ -36,10 +43,16 @@ public class YoloPredictResponseDTO {
         private Boolean needsConfirm;
         private String componentAnalysisStatus;
         private List<ComponentDTO> components;
+        private Float detectorConfidence;
+        private String objectStatus;
+        private String attributeModelVersion;
+        private Map<String, BottleAttributeDTO> attributes;
     }
 
     @Data
     public static class ComponentDTO {
+        private String materialSource;
+        private String materialUnknownReason;
         private String partType;
         private String material;
         private Float detectionConfidence;

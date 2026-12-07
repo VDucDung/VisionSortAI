@@ -9,7 +9,7 @@ from trashsmart.pipeline.admission import PredictionAdmission
 
 
 class MountedDetailsTests(unittest.IsolatedAsyncioTestCase):
-    async def test_normal_entrypoint_serves_detailed_predictions(self):
+    async def test_normal_entrypoint_does_not_mount_a_second_model(self):
         payload={'request_id':49,'image_url':'https://example.com/a.jpg',
                  'parents':[{'id':7,'x1':1,'y1':2,'x2':30,'y2':40}]}
         result={'requestId':49,'status':'COMPLETED','experimental':True,'parents':[],'componentCount':0}
@@ -17,9 +17,11 @@ class MountedDetailsTests(unittest.IsolatedAsyncioTestCase):
              patch.object(detail_api,'analyze',return_value=result) as analyze:
             async with httpx.AsyncClient(transport=httpx.ASGITransport(app=main.app),base_url='http://test') as client:
                 response=await client.post('/details/predict-image-url',json=payload)
-                self.assertEqual(response.status_code,200)
-                self.assertEqual(response.json()['requestId'],49)
-                self.assertEqual(analyze.call_args.args[1].parents[0].id,7)
+                self.assertEqual(response.status_code,404)
+                analyze.assert_not_called()
+                metadata=(await client.get('/metadata')).json()
+                self.assertFalse(metadata['separateComponentModel'])
+                self.assertEqual(metadata['classifierArchitecture'],'ResNet50')
                 self.assertEqual((await client.get('/live')).status_code,200)
 
     async def test_mounted_body_limit_still_applies_before_parsing(self):

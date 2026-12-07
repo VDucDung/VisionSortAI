@@ -18,6 +18,8 @@ node serve.mjs
 
 User có ba trang chính: Trang chủ, Kết quả, Lịch sử. Đăng ký/đăng nhập bằng số điện thoại để quét và lưu lịch sử. Ảnh nhận JPG/PNG/WebP tối đa 10 MB, 12 megapixel, cạnh dài nhất 8192 px. Nút camera dùng tính năng chụp ảnh của trình duyệt/thiết bị.
 
+Kết quả mới hiển thị năm thuộc tính của từng chai trong cùng lượt quét, không gọi model chi tiết độc lập. Người dùng có thể xác nhận đối tượng là chai, sửa thuộc tính và nêu căn cứ kiểm chứng. Dự đoán AI ban đầu vẫn được giữ riêng. Các trường chưa có model đã huấn luyện được hiển thị là chưa hỗ trợ tự xác định. Xem [luồng và trạng thái mô hình theo báo cáo](../docs/REPORT_ALIGNMENT.md).
+
 Admin chỉ đăng nhập bằng email của tài khoản ADMIN được cấp tại BE; không có đăng ký admin. Các trang quản trị: Bảng điều khiển, Lịch sử quét, Thống kê, Quản lý người dùng và Tài khoản của tôi. Có tìm kiếm, bộ lọc ngày/vật liệu, phân trang, xem chi tiết, chỉnh thông tin và khóa/mở người dùng. Trang Tài khoản của tôi (`Admin/profile.html`) cho sửa họ tên, SĐT, email và đổi mật khẩu. Đổi email/mật khẩu cần mật khẩu hiện tại; phiên hiện tại được cập nhật, các token cũ hết hiệu lực.
 
 Toàn bộ trang dùng `assets/app.js`, `assets/styles.css`, `assets/logo.svg`. Không còn số liệu mẫu hoặc logic quản lý quiz/model/bài viết trong giao diện đang dùng. Các đường dẫn trang cũ được chuyển về luồng mới.

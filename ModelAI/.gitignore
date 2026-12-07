@@ -55,6 +55,8 @@ log/
 weights/
 runs/**/backups/
 #*.pt
+# Downloaded COCO initialization for the current Small experiment.
+/yolo11s.pt
 *.onnx
 *.engine
 *.trt

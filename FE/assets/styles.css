@@ -40,3 +40,10 @@
 .hitl-review-photo rect{stroke:#d1771d;stroke-width:3;vector-effect:non-scaling-stroke;fill:#d1771d22}
 .hitl-review-actions{display:flex;gap:8px;flex-wrap:wrap}.hitl-review .panel-head{gap:12px;flex-wrap:wrap}
 @media(max-width:640px){.hitl-review{grid-template-columns:1fr}.hitl-review-photo{width:min(100%,260px);margin-inline:auto}.hitl-feedback{padding:12px}}
+.attribute-confirmation{margin:16px 0}.attribute-confirmation summary{cursor:pointer;font-weight:600}.attribute-confirmation form{display:grid;gap:12px;padding-top:12px}.attribute-confirmation label{display:grid;gap:6px}.attribute-confirmation select{width:100%;padding:10px;border:1px solid var(--line,#d9e2e5);border-radius:8px;background:var(--surface,#fff);color:inherit}.component-row>[data-attribute]{display:block}
+
+.pipeline-choice{margin:16px 0}.pipeline-choice label{display:block;margin-bottom:8px}.pipeline-choice select{width:100%;min-height:44px}.pipeline-choice p{margin:8px 0 0}
+.component-heading{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:8px}
+.component-heading>span{margin-left:0}
+.component-row p.small{margin:5px 0;line-height:1.6}
+.attribute-confirmation label.hitl-option{display:flex;align-items:flex-start;gap:9px}

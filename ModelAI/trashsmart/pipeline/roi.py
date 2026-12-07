@@ -31,6 +31,7 @@ from trashsmart.pipeline.config import (
     NUM_CLASSES,
     OUTPUT_DIR,
     RESNET_MODEL_PATH,
+    RESNET_CONF_THRESHOLD,
     WINDOW_NAME,
     YOLO_OBJECT_LABEL,
     YOLO_IMG_SIZE,
@@ -223,7 +224,7 @@ def get_detections(frame, roi, yolo_model, resnet_model) -> list:
 
             valid_items.append({
                 "crop":       crop,
-                "label_yolo": YOLO_OBJECT_LABEL,
+                "label_yolo": YOLO_OBJECT_LABEL if str(raw_yolo_label).strip().lower() in {"bottle", "chai"} else "rác",
                 "raw_yolo_label": raw_yolo_label,
                 "conf_yolo":  yolo_conf,
                 "bbox":       (bx1, by1, bx2, by2),
@@ -238,10 +239,22 @@ def get_detections(frame, roi, yolo_model, resnet_model) -> list:
     with torch.no_grad():
         outputs = resnet_model(batch)
 
-    resnet_results = get_class_labels_batch(outputs, CLASS_NAMES)
+    attributes = None
+    if isinstance(outputs, dict):
+        from trashsmart.attributes import decode
+        attributes = decode(outputs, resnet_model, RESNET_CONF_THRESHOLD)
+        from trashsmart.attributes import HEADS, unknown
+        for item, row in zip(valid_items, attributes):
+            if str(item["raw_yolo_label"]).strip().lower() not in {"bottle", "chai"}:
+                for key in HEADS:
+                    if key != "bodyMaterial":
+                        row[key] = unknown()
+        resnet_results = [(a["bodyMaterial"]["value"], a["bodyMaterial"]["confidence"] or 0.) for a in attributes]
+    else:
+        resnet_results = get_class_labels_batch(outputs, CLASS_NAMES)
 
     detections = []
-    for item, (resnet_label, resnet_conf) in zip(valid_items, resnet_results):
+    for index, (item, (resnet_label, resnet_conf)) in enumerate(zip(valid_items, resnet_results)):
         combined_label = build_detection_label(item["label_yolo"], resnet_label)
         detections.append({
             "bbox":         item["bbox"],
@@ -253,6 +266,7 @@ def get_detections(frame, roi, yolo_model, resnet_model) -> list:
             "label_yolo":   item["label_yolo"],
             "raw_yolo_label": item["raw_yolo_label"],
             "conf_yolo":    item["conf_yolo"],
+            **({"attributes": attributes[index]} if attributes is not None else {}),
         })
 
     return detections

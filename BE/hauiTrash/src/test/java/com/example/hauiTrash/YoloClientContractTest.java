@@ -11,6 +11,21 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.response.MockRestResponseCreators.*;
 
 class YoloClientContractTest {
+    @Test void regionSelectionUsesOnlyTheRegionService() {
+        var client=new YoloClient();ReflectionTestUtils.setField(client,"baseUrl","http://127.0.0.1:8000");
+        ReflectionTestUtils.setField(client,"regionsBaseUrl","http://127.0.0.1:8001");
+        var transport=(RestTemplate)ReflectionTestUtils.getField(client,"restTemplate");
+        var server=MockRestServiceServer.bindTo(transport).build();
+        server.expect(requestTo("http://127.0.0.1:8001/predict-image-url")).andExpect(method(HttpMethod.POST))
+            .andExpect(jsonPath("$.request_id").value(17)).andExpect(jsonPath("$.conf").doesNotExist())
+            .andRespond(withSuccess("{\"requestId\":17,\"analysisMode\":\"object_part_cascade\",\"detections\":[]}",MediaType.APPLICATION_JSON));
+        assertEquals("object_part_cascade",client.predictByImageUrlForPipeline(17,"https://example.com/a.png","regions").getAnalysisMode());
+        server.verify();
+    }
+    @Test void missingRegionServiceNeverFallsBackToLegacy() {
+        var client=new YoloClient();ReflectionTestUtils.setField(client,"baseUrl","http://127.0.0.1:8000");
+        assertThrows(IllegalStateException.class,()->client.predictByImageUrlForPipeline(1,"https://example.com/a.png","regions"));
+    }
     @Test void detailedAnalysisDefaultsToTheUsualAiProcess() {
         var client=new YoloClient();ReflectionTestUtils.setField(client,"baseUrl","http://127.0.0.1:8000/");
         var transport=(RestTemplate)ReflectionTestUtils.getField(client,"restTemplate");

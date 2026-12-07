@@ -15,7 +15,5 @@ def create_app(*, get_models, process_image, download_image_to_cv2):
         process_image=process_image,
         download_image_to_cv2=download_image_to_cv2,
     ))
-    # The independent component experiment still loads its own weights lazily.
-    from trashsmart.components.detail_api import app as detailed_app
-    app.mount("/details", detailed_app)
+    # All bottle attributes are produced in the prediction call above.
     return app

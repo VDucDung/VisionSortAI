@@ -25,7 +25,7 @@ public class ScanQueryService {
     }
     public record ScanSummary(Integer id, Integer accountId, String fullName, String phone, Instant createdAt,
         String imageUrl, RequestStatus status, String errorMessage, int count, double confidenceAvg, List<String> materials, boolean requiresConfirmation,
-        int componentCount, List<String> componentMaterials, String analysisMode) {}
+        int componentCount, List<String> componentMaterials, String analysisMode, String pipelineKey, String pipelineLabel) {}
     public static Pageable page(int page, int size) { return PageRequest.of(Math.max(0, page), Math.max(1, Math.min(50, size)), Sort.by(Sort.Direction.DESC, "id")); }
     public PageResult<ScanSummary> history(boolean admin, int page, int size, String q, String material, LocalDate from, LocalDate to) {
         Integer accountId = current.get().getId();
@@ -54,14 +54,15 @@ public class ScanQueryService {
     }
     private ScanSummary summary(AiRequest r) {
         var a = r.getAccount();
+        var detections = r.getDetections();
         return new ScanSummary(r.getId(), a == null ? null : a.getId(), a == null ? "Tài khoản cũ" : a.getFullName(), a == null ? null : a.getPhone(),
-            r.getCreatedAt(), r.getCloudinaryUrl(), ScanService.status(r), r.getErrorMessage(), r.getDetections().size(),
-            r.getDetections().stream().filter(d -> d.getConfidence() != null).mapToDouble(Detection::getConfidence).average().orElse(0),
-            r.getDetections().stream().map(Detection::getLabel).filter(Objects::nonNull).distinct().sorted().toList(),
-            r.getDetections().stream().anyMatch(d -> "NEEDS_CONFIRM".equals(d.getStatus()) || d.getComponents().stream().anyMatch(c -> "NEEDS_CONFIRM".equals(c.getStatus()))),
-            r.getDetections().stream().mapToInt(d -> d.getComponents().size()).sum(),
-            r.getDetections().stream().flatMap(d -> d.getComponents().stream()).map(DetectionComponent::getMaterial).distinct().sorted().toList(),
-            r.getAnalysisMode() == null ? "bottle" : r.getAnalysisMode());
+            r.getCreatedAt(), r.getCloudinaryUrl(), ScanService.status(r), r.getErrorMessage(), detections.size(),
+            detections.stream().filter(d -> d.getConfidence() != null).mapToDouble(Detection::getConfidence).average().orElse(0),
+            detections.stream().map(Detection::getLabel).filter(Objects::nonNull).distinct().sorted().toList(),
+            detections.stream().anyMatch(d -> "NEEDS_CONFIRM".equals(d.getStatus()) || d.getComponents().stream().anyMatch(c -> "NEEDS_CONFIRM".equals(c.getStatus()))),
+            detections.stream().mapToInt(d -> d.getComponents().size()).sum(),
+            detections.stream().flatMap(d -> d.getComponents().stream()).map(DetectionComponent::getMaterial).distinct().sorted().toList(),
+            r.getAnalysisMode() == null ? "bottle" : r.getAnalysisMode(), ScanPipelines.recordedKey(r), ScanPipelines.recordedLabel(r));
     }
     public record UserView(Integer id, String fullName, String phone, String email, boolean active, LocalDateTime createdAt) {}
     public static UserView user(Account a) { return new UserView(a.getId(), a.getFullName(), a.getPhone(), a.getEmail(), Boolean.TRUE.equals(a.getIsActive()), a.getCreatedAt()); }
@@ -85,13 +86,14 @@ public class ScanQueryService {
             throw new com.example.hauiTrash.exception.BadRequestException("Khoảng thống kê cần từ 1 đến 366 ngày");
         Instant lo = start(begin), hi = start(end.plusDays(1));
         String scope = " r.createdAt >= :lo and r.createdAt < :hi";
+        String detectionScope = scope;
         long total = count("select count(r) from AiRequest r where" + scope, lo, hi);
         long failed = count("select count(r) from AiRequest r where r.status = com.example.hauiTrash.entity.RequestStatus.ERROR and" + scope, lo, hi);
         long complete = count("select count(r) from AiRequest r where r.finishedAt is not null and (r.status is null or r.status = com.example.hauiTrash.entity.RequestStatus.DONE) and" + scope, lo, hi);
-        var aggregate = em.createQuery("select count(d), avg(d.confidence) from Detection d join d.aiRequest r where" + scope, Object[].class)
+        var aggregate = em.createQuery("select count(d), avg(d.confidence) from Detection d join d.aiRequest r where" + detectionScope, Object[].class)
             .setParameter("lo", lo).setParameter("hi", hi).getSingleResult();
-        long confirm = count("select count(d) from Detection d join d.aiRequest r where d.status = 'NEEDS_CONFIRM' and" + scope, lo, hi);
-        var materials = em.createQuery("select d.label, count(d) from Detection d join d.aiRequest r where" + scope + " group by d.label order by count(d) desc", Object[].class)
+        long confirm = count("select count(d) from Detection d join d.aiRequest r where d.status = 'NEEDS_CONFIRM' and" + detectionScope, lo, hi);
+        var materials = em.createQuery("select d.label, count(d) from Detection d join d.aiRequest r where" + detectionScope + " group by d.label order by count(d) desc", Object[].class)
             .setParameter("lo", lo).setParameter("hi", hi).getResultList().stream().map(a -> new Bucket(String.valueOf(a[0]), ((Number)a[1]).longValue())).toList();
         long totalComponents = count("select count(c) from DetectionComponent c join c.detection d join d.aiRequest r where" + scope, lo, hi);
         long uncertainComponents = count("select count(c) from DetectionComponent c join c.detection d join d.aiRequest r where c.status = 'NEEDS_CONFIRM' and" + scope, lo, hi);

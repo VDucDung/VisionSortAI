@@ -1,6 +1,7 @@
 // learning: page-scoped state and behavior. No browser work runs at import time.
 export function createLearning(context) {
-  const partNames={cap:'Nắp chai',body:'Thân/vỏ chai',label:'Nhãn dán'};
+  const partNames={object:'Vật thể',cap:'Nắp chai',body:'Thân/vỏ chai',label:'Nhãn dán'};
+  const bindings=new WeakMap();
 
   const feedbackStates={OPEN:'Chưa xác nhận',PENDING:'Chờ admin duyệt',APPROVED:'Đã duyệt để học',REJECTED:'Không đưa vào dữ liệu học'};
 
@@ -12,6 +13,8 @@ export function createLearning(context) {
   }
 
   function bindHitl(target,scanId,getCache) {
+    if(bindings.has(target)){Object.assign(bindings.get(target),{scanId,getCache});return;}
+    const binding={scanId,getCache};bindings.set(target,binding);
     target.addEventListener('submit',async event=>{
       const form=event.target.closest('[data-hitl-form]');if(!form||!target.contains(form))return;
       event.preventDefault();const button=form.querySelector('[type=submit]');if(button.disabled)return;
@@ -19,11 +22,13 @@ export function createLearning(context) {
       if(!fields.get('material')||!fields.get('verificationBasis')){error.textContent='Chọn vật liệu và cách kiểm chứng trước khi gửi.';return;}
       button.disabled=true;
       try {
-        const response=await context.runtime.api(`/scans/${scanId}/learning/${encodeURIComponent(form.dataset.caseId)}/feedback`,{method:'POST',body:JSON.stringify({
+        const response=await context.runtime.api(`/scans/${binding.scanId}/learning/${encodeURIComponent(form.dataset.caseId)}/feedback`,{method:'POST',body:JSON.stringify({
           material:fields.get('material'),verificationBasis:fields.get('verificationBasis'),regionCorrect:fields.has('regionCorrect'),
           trainingConsent:fields.has('trainingConsent'),note:fields.get('note').trim(),revision:Number(form.dataset.revision)
         })});
-        const component=getCache()?.parents.flatMap(p=>p.components).find(c=>c.learningCaseId===form.dataset.caseId);
+        const cache=binding.getCache();
+        const components=cache?.detections?cache.detections.flatMap(d=>[d,...(d.components || [])]):cache?.parents?.flatMap(p=>p.components) || [];
+        const component=components.find(c=>c.learningCaseId===form.dataset.caseId);
         const next={...(component || {}),learningCaseId:form.dataset.caseId,feedbackState:response.feedbackState,humanMaterial:response.humanMaterial,feedbackRevision:response.revision};
         if(component)Object.assign(component,next);
         form.closest('.hitl-feedback').outerHTML=hitlMarkup(next);

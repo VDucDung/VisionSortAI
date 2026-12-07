@@ -1,0 +1,64 @@
+{
+  "file": "resnet50-parts-20261205-cap.pth",
+  "sha256": "7b66c6f1880697399bfb1621bdc46aa8403d4023bee08d8ba17b873126f4b985",
+  "baseCheckpointSha256": "5e9cc4b7018837662925ffbbe5a6c5a09a2acd174eb1addf034783fb98b690c7",
+  "version": "resnet50-parts-20261205-cap",
+  "parts": {
+    "cap": {
+      "experiment": "weighted-heads",
+      "datasetSha256": "29afb89c2c19f8617ada6446256a2fb7d718b30b7a2e27ce4ee5ab66e56244cf",
+      "validation": {
+        "samples": 12,
+        "accuracy": 0.9166666865348816,
+        "macroF1": 0.9111111164093018,
+        "classes": [
+          "metal",
+          "plastic"
+        ],
+        "support": [
+          5,
+          7
+        ],
+        "confusionMatrix": [
+          [
+            4,
+            1
+          ],
+          [
+            0,
+            7
+          ]
+        ]
+      },
+      "test": {
+        "samples": 16,
+        "accuracy": 0.875,
+        "macroF1": 0.875,
+        "classes": [
+          "metal",
+          "plastic"
+        ],
+        "support": [
+          7,
+          9
+        ],
+        "confusionMatrix": [
+          [
+            7,
+            0
+          ],
+          [
+            2,
+            7
+          ]
+        ]
+      },
+      "operating": {
+        "accepted": 16,
+        "coverage": 1.0,
+        "precision": 0.875
+      }
+    }
+  },
+  "sourcePhysicalVerificationByThisProject": false
+}
